@@ -1,0 +1,4 @@
+results/
+*.jtl
+jmeter.log
+apache-jmeter-*/
