@@ -1,0 +1,59 @@
+name: JMeter Load Test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      threads:
+        description: 'Concurrent users'
+        default: '5'
+      rampup:
+        description: 'Ramp-up period (seconds)'
+        default: '10'
+      loops:
+        description: 'Iterations per user'
+        default: '5'
+
+env:
+  JMETER_VERSION: '5.6.3'
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Apache JMeter
+        run: |
+          curl -sSL -o jmeter.tgz https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz
+          tar -xzf jmeter.tgz
+          echo "$PWD/apache-jmeter-${JMETER_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Run load test (non-GUI mode)
+        run: |
+          mkdir -p results
+          jmeter -n \
+            -t test-plans/restful-booker-load-test.jmx \
+            -Jthreads=${{ github.event.inputs.threads || '5' }} \
+            -Jrampup=${{ github.event.inputs.rampup || '10' }} \
+            -Jloops=${{ github.event.inputs.loops || '5' }} \
+            -l results/results.jtl \
+            -e -o results/html-report
+
+      - name: Summarise results and check error rate
+        run: python3 scripts/summarize_results.py results/results.jtl --max-error-pct 5 --out "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload JMeter HTML dashboard
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jmeter-report
+          path: results/
+          retention-days: 14
